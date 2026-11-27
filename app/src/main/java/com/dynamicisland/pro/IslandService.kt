@@ -90,15 +90,15 @@ class IslandService : Service() {
             addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED)
         }
         if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED) else registerReceiver(receiver,filter)
+        // Migrate old saved offsets: earlier builds placed the capsule below the camera.
+        val positionPrefs=getSharedPreferences("island",MODE_PRIVATE)
+        if(!positionPrefs.getBoolean("top_cutout_position_v1",false)){
+            positionPrefs.edit().putInt("pos_x",-1).putInt("pos_y",0).putBoolean("top_cutout_position_v1",true).apply()
+        }
         buildCapsule()
         registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let{receiver.onReceive(this,it)}
     }
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
-    private fun statusBarHeight():Int {
-        val id=resources.getIdentifier("status_bar_height","dimen","android")
-        return if(id>0) resources.getDimensionPixelSize(id) else dp(24)
-    }
-
     private fun buildCapsule(){
         capsule=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL
@@ -117,7 +117,7 @@ class IslandService : Service() {
                         if(abs(dx)>dp(4)||abs(dy)>dp(4))dragging=true
                         if(dragging){
                             p.x=(startX+dx).coerceIn(0,(resources.displayMetrics.widthPixels-p.width).coerceAtLeast(0))
-                            p.y=(startY+dy).coerceIn(-statusBarHeight(),(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
+                            p.y=(startY+dy).coerceIn(0,(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
                             try{wm.updateViewLayout(capsule,p)}catch(_:Exception){}
                             getSharedPreferences("island",MODE_PRIVATE).edit().putInt("pos_x",p.x).putInt("pos_y",p.y).apply()
                         };true
@@ -139,7 +139,7 @@ class IslandService : Service() {
         val w=dp(prefs.getInt("custom_width",126))
         val h=dp(prefs.getInt("custom_height",36))
         val savedX=prefs.getInt("pos_x",-1)
-        val savedY=prefs.getInt("pos_y",-statusBarHeight())
+        val savedY=prefs.getInt("pos_y",0)
         params=WindowManager.LayoutParams(
             w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -147,7 +147,8 @@ class IslandService : Service() {
         ).apply{
             gravity=Gravity.TOP or Gravity.LEFT
             x=if(savedX<0)(screenW-w)/2 else savedX.coerceIn(0,(screenW-w).coerceAtLeast(0))
-            y=savedY.coerceAtLeast(-statusBarHeight())
+            y=savedY.coerceAtLeast(0)
+            if(Build.VERSION.SDK_INT>=28) layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         wm.addView(capsule,params)
         applyStyle()
@@ -164,7 +165,7 @@ class IslandService : Service() {
             p.height=h.coerceIn(dp(24),dp(140))
             val x=prefs.getInt("pos_x",-1)
             p.x=if(x<0)(resources.displayMetrics.widthPixels-p.width)/2 else x.coerceIn(0,(resources.displayMetrics.widthPixels-p.width).coerceAtLeast(0))
-            p.y=prefs.getInt("pos_y",-statusBarHeight()).coerceIn(-statusBarHeight(),(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
+            p.y=prefs.getInt("pos_y",0).coerceIn(0,(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
             try{wm.updateViewLayout(capsule,p)}catch(_:Exception){}
         }
         render()

@@ -87,7 +87,10 @@ class IslandService : Service() {
         val params=WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            // Keep the overlay limited to its own capsule bounds and never let it
+            // consume touches intended for the app underneath it.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;y=8}
         wm.addView(capsule,params)

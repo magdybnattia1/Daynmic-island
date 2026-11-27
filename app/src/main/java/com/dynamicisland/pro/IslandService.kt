@@ -102,8 +102,9 @@ class IslandService : Service() {
     }
     override fun onConfigurationChanged(newConfig:Configuration){
         super.onConfigurationChanged(newConfig)
-        capsule?.visibility = if(newConfig.orientation==Configuration.ORIENTATION_LANDSCAPE) View.GONE else View.VISIBLE
-        if(newConfig.orientation==Configuration.ORIENTATION_PORTRAIT) applyStyle()
+        // Keep the island visible and anchored at the top-center in both orientations.
+        // Recalculate its dimensions/position for the new screen size without hiding it.
+        applyStyle()
     }
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
     private fun buildCapsule(){
@@ -158,8 +159,8 @@ class IslandService : Service() {
             if(Build.VERSION.SDK_INT>=28) layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         wm.addView(capsule,params)
-        // Keep the island from rotating sideways over landscape/full-screen video.
-        capsule?.visibility = if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) View.GONE else View.VISIBLE
+        // Keep the island visible in portrait and landscape; its top-center anchor
+        // is recalculated when the device rotates.
         applyStyle()
     }
     private fun applyStyle(){

@@ -75,7 +75,7 @@ class MainActivity : Activity() {
         seek(root,"المكان الأفقي",0,resources.displayMetrics.widthPixels, prefs.getInt("pos_x",-1)) { value ->
             prefs.edit().putInt("pos_x",value).apply(); refresh()
         }
-        seek(root,"المكان الرأسي",0,resources.displayMetrics.heightPixels, prefs.getInt("pos_y",dp(8))) { value ->
+        seek(root,"المكان الرأسي",0,resources.displayMetrics.heightPixels, prefs.getInt("pos_y",0)) { value ->
             prefs.edit().putInt("pos_y",value).apply(); refresh()
         }
         root.addView(TextView(this).apply {
@@ -109,7 +109,7 @@ class MainActivity : Activity() {
         action(root,"إعادة ضبط المؤقت") { clock.stop(); clock.base=SystemClock.elapsedRealtime() }
 
         action(root,"إعادة ضبط مكان وحجم الجزيرة") {
-            prefs.edit().remove("pos_x").putInt("pos_y",dp(8)).putInt("custom_width",dp(126))
+            prefs.edit().remove("pos_x").putInt("pos_y",0).putInt("custom_width",dp(126))
                 .putInt("custom_height",dp(36)).putFloat("size",1f).apply()
             refresh()
             toast("تمت إعادة الضبط")

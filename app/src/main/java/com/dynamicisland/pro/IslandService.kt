@@ -16,6 +16,8 @@ import android.media.session.PlaybackState
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.telephony.TelephonyManager
 import android.text.TextUtils
 import android.view.Gravity
@@ -45,6 +47,8 @@ class IslandService : Service() {
     private var startX=0
     private var startY=0
     private var dragging=false
+    private val mainHandler=Handler(Looper.getMainLooper())
+    private val hideNotification=Runnable { alertTitle=""; alertBody=""; expanded=false; render() }
 
     private val receiver=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
@@ -61,7 +65,7 @@ class IslandService : Service() {
                 ACTION_NOTIFICATION->{
                     alertTitle=intent.getStringExtra("title").orEmpty()
                     alertBody=intent.getStringExtra("body").orEmpty()
-                    if(alertTitle.isNotBlank()){expanded=false;render()}
+                    if(alertTitle.isNotBlank()){mainHandler.removeCallbacks(hideNotification);expanded=false;render();mainHandler.postDelayed(hideNotification,5000L)}
                 }
                 TelephonyManager.ACTION_PHONE_STATE_CHANGED->{
                     call=when(intent.getStringExtra(TelephonyManager.EXTRA_STATE)){
@@ -160,7 +164,7 @@ class IslandService : Service() {
             p.height=h.coerceIn(dp(24),dp(140))
             val x=prefs.getInt("pos_x",-1)
             p.x=if(x<0)(resources.displayMetrics.widthPixels-p.width)/2 else x.coerceIn(0,(resources.displayMetrics.widthPixels-p.width).coerceAtLeast(0))
-            p.y=prefs.getInt("pos_y",dp(8)).coerceIn(0,(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
+            p.y=prefs.getInt("pos_y",-statusBarHeight()).coerceIn(-statusBarHeight(),(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
             try{wm.updateViewLayout(capsule,p)}catch(_:Exception){}
         }
         render()
@@ -227,6 +231,7 @@ class IslandService : Service() {
         render()
     }
     override fun onDestroy(){
+        mainHandler.removeCallbacks(hideNotification)
         try{unregisterReceiver(receiver)}catch(_:Exception){}
         capsule?.let{try{wm.removeView(it)}catch(_:Exception){}}
         capsule=null;super.onDestroy()

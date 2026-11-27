@@ -3,6 +3,7 @@ package com.dynamicisland.pro
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.res.Configuration
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -23,6 +24,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -98,6 +100,11 @@ class IslandService : Service() {
         buildCapsule()
         registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let{receiver.onReceive(this,it)}
     }
+    override fun onConfigurationChanged(newConfig:Configuration){
+        super.onConfigurationChanged(newConfig)
+        capsule?.visibility = if(newConfig.orientation==Configuration.ORIENTATION_LANDSCAPE) View.GONE else View.VISIBLE
+        if(newConfig.orientation==Configuration.ORIENTATION_PORTRAIT) applyStyle()
+    }
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
     private fun buildCapsule(){
         capsule=LinearLayout(this).apply{
@@ -151,6 +158,8 @@ class IslandService : Service() {
             if(Build.VERSION.SDK_INT>=28) layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         wm.addView(capsule,params)
+        // Keep the island from rotating sideways over landscape/full-screen video.
+        capsule?.visibility = if(resources.configuration.orientation==Configuration.ORIENTATION_LANDSCAPE) View.GONE else View.VISIBLE
         applyStyle()
     }
     private fun applyStyle(){

@@ -118,6 +118,8 @@ class IslandService : Service() {
                         if(!dragging){
                             expanded=!expanded
                             if(alertTitle.isNotBlank()||call.isNotBlank()||music.isNotBlank())render()
+                        } else {
+                            render()
                         };true
                     }
                     else->true
@@ -129,10 +131,10 @@ class IslandService : Service() {
         val w=dp(prefs.getInt("custom_width",126))
         val h=dp(prefs.getInt("custom_height",36))
         val savedX=prefs.getInt("pos_x",-1)
-        val savedY=prefs.getInt("pos_y",dp(8))
+        val savedY=prefs.getInt("pos_y",0)
         params=WindowManager.LayoutParams(
             w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply{
             gravity=Gravity.TOP or Gravity.LEFT
@@ -201,7 +203,8 @@ class IslandService : Service() {
             resize(w,h)
             box.orientation=LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER
             box.setPadding(dp(12),dp(6),dp(12),dp(6))
-            box.addView(label(if(charging)battery else "●",13f,true))
+            // No center dot while idle; show it only during a drag.
+            if(dragging) box.addView(label("●",13f,true))
             box.setOnClickListener{expanded=false;render()}
         }
     }

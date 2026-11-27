@@ -19,9 +19,11 @@ import android.os.IBinder
 import android.telephony.TelephonyManager
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.abs
 
 class IslandService : Service() {
     companion object {
@@ -38,6 +40,11 @@ class IslandService : Service() {
     private var call=""
     private var music=""
     private var charging=false
+    private var downX=0f
+    private var downY=0f
+    private var startX=0
+    private var startY=0
+    private var dragging=false
 
     private val receiver=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:Intent?){
@@ -54,7 +61,7 @@ class IslandService : Service() {
                 ACTION_NOTIFICATION->{
                     alertTitle=intent.getStringExtra("title").orEmpty()
                     alertBody=intent.getStringExtra("body").orEmpty()
-                    if(alertTitle.isNotBlank()) { expanded=false; render() }
+                    if(alertTitle.isNotBlank()){expanded=false;render()}
                 }
                 TelephonyManager.ACTION_PHONE_STATE_CHANGED->{
                     call=when(intent.getStringExtra(TelephonyManager.EXTRA_STATE)){
@@ -62,7 +69,7 @@ class IslandService : Service() {
                         TelephonyManager.EXTRA_STATE_OFFHOOK->"المكالمة جارية"
                         TelephonyManager.EXTRA_STATE_IDLE->""
                         else->call
-                    }; render()
+                    };render()
                 }
                 ACTION_REFRESH->applyStyle()
             }
@@ -78,12 +85,11 @@ class IslandService : Service() {
             addAction(ACTION_REFRESH)
             addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED)
         }
-        if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED) else registerReceiver(receiver,filter)
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED) else registerReceiver(receiver,filter)
         buildCapsule()
         registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let{receiver.onReceive(this,it)}
     }
-
-    private fun dp(value:Int)= (value*resources.displayMetrics.density).toInt()
+    private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
 
     private fun buildCapsule(){
         capsule=LinearLayout(this).apply{
@@ -92,106 +98,113 @@ class IslandService : Service() {
             setPadding(dp(13),dp(7),dp(13),dp(7))
             background=GradientDrawable().apply{setColor(Color.BLACK);cornerRadius=dp(40).toFloat()}
             elevation=dp(12).toFloat()
-            setOnClickListener{
-                expanded=!expanded
-                if(alertTitle.isNotBlank() || call.isNotBlank() || music.isNotBlank()) render()
+            setOnTouchListener { _,event ->
+                val p=params ?: return@setOnTouchListener false
+                when(event.action){
+                    MotionEvent.ACTION_DOWN->{
+                        downX=event.rawX;downY=event.rawY;startX=p.x;startY=p.y;dragging=false;true
+                    }
+                    MotionEvent.ACTION_MOVE->{
+                        val dx=(event.rawX-downX).toInt();val dy=(event.rawY-downY).toInt()
+                        if(abs(dx)>dp(4)||abs(dy)>dp(4))dragging=true
+                        if(dragging){
+                            p.x=(startX+dx).coerceIn(0,(resources.displayMetrics.widthPixels-p.width).coerceAtLeast(0))
+                            p.y=(startY+dy).coerceIn(0,(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
+                            try{wm.updateViewLayout(capsule,p)}catch(_:Exception){}
+                            getSharedPreferences("island",MODE_PRIVATE).edit().putInt("pos_x",p.x).putInt("pos_y",p.y).apply()
+                        };true
+                    }
+                    MotionEvent.ACTION_UP->{
+                        if(!dragging){
+                            expanded=!expanded
+                            if(alertTitle.isNotBlank()||call.isNotBlank()||music.isNotBlank())render()
+                        };true
+                    }
+                    else->true
+                }
             }
         }
+        val prefs=getSharedPreferences("island",MODE_PRIVATE)
+        val screenW=resources.displayMetrics.widthPixels
+        val w=dp(prefs.getInt("custom_width",126))
+        val h=dp(prefs.getInt("custom_height",36))
+        val savedX=prefs.getInt("pos_x",-1)
+        val savedY=prefs.getInt("pos_y",dp(8))
         params=WindowManager.LayoutParams(
-            dp(126),dp(36),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            w,h,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        ).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;y=dp(8)}
+        ).apply{
+            gravity=Gravity.TOP or Gravity.LEFT
+            x=if(savedX<0)(screenW-w)/2 else savedX.coerceIn(0,(screenW-w).coerceAtLeast(0))
+            y=savedY.coerceAtLeast(0)
+        }
         wm.addView(capsule,params)
         applyStyle()
     }
-
     private fun applyStyle(){
         val prefs=getSharedPreferences("island",MODE_PRIVATE)
         val color=try{Color.parseColor(prefs.getString("color","#080808"))}catch(_:Exception){Color.BLACK}
         capsule?.background=GradientDrawable().apply{setColor(color);cornerRadius=dp(40).toFloat()}
+        val p=params
+        if(p!=null){
+            val w=dp(prefs.getInt("custom_width",126))
+            val h=dp(prefs.getInt("custom_height",36))
+            p.width=w.coerceIn(dp(90),resources.displayMetrics.widthPixels)
+            p.height=h.coerceIn(dp(24),dp(140))
+            val x=prefs.getInt("pos_x",-1)
+            p.x=if(x<0)(resources.displayMetrics.widthPixels-p.width)/2 else x.coerceIn(0,(resources.displayMetrics.widthPixels-p.width).coerceAtLeast(0))
+            p.y=prefs.getInt("pos_y",dp(8)).coerceIn(0,(resources.displayMetrics.heightPixels-p.height).coerceAtLeast(0))
+            try{wm.updateViewLayout(capsule,p)}catch(_:Exception){}
+        }
         render()
     }
-
     private fun label(value:String,size:Float,bold:Boolean=false):TextView =
         TextView(this).apply{
-            text=value
-            setTextColor(Color.WHITE)
-            textSize=size
-            if(bold) typeface=Typeface.DEFAULT_BOLD
-            maxLines=1
-            ellipsize=TextUtils.TruncateAt.END
-            gravity=Gravity.CENTER_VERTICAL
+            text=value;setTextColor(Color.WHITE);textSize=size
+            if(bold)typeface=Typeface.DEFAULT_BOLD
+            maxLines=1;ellipsize=TextUtils.TruncateAt.END;gravity=Gravity.CENTER_VERTICAL
         }
-
     private fun resize(width:Int,height:Int){
         val p=params?:return
-        p.width=dp(width); p.height=dp(height)
+        p.width=dp(width).coerceAtMost(resources.displayMetrics.widthPixels)
+        p.height=dp(height)
         try{wm.updateViewLayout(capsule,p)}catch(_:Exception){}
     }
-
     private fun render(){
         val box=capsule?:return
         box.removeAllViews()
         val hasNotification=alertTitle.isNotBlank()
-        val hasActivity=hasNotification || call.isNotBlank() || music.isNotBlank()
-        val prefs=getSharedPreferences("island",MODE_PRIVATE)
-        val scale=prefs.getFloat("size",1f).coerceIn(0.8f,1.2f)
-        box.scaleX=scale; box.scaleY=scale
-
-        if(expanded && hasActivity){
-            resize(340,if(alertBody.isNotBlank()) 82 else 66)
-            box.orientation=LinearLayout.VERTICAL
-            box.gravity=Gravity.CENTER_VERTICAL
+        val hasActivity=hasNotification||call.isNotBlank()||music.isNotBlank()
+        if(expanded&&hasActivity){
+            resize(340,if(alertBody.isNotBlank())82 else 66)
+            box.orientation=LinearLayout.VERTICAL;box.gravity=Gravity.CENTER_VERTICAL
             box.setPadding(dp(17),dp(10),dp(17),dp(10))
-            val title=when{
-                call.isNotBlank()->call
-                hasNotification->alertTitle
-                else->"التحكم بالموسيقى"
-            }
+            val title=when{call.isNotBlank()->call;hasNotification->alertTitle;else->"التحكم بالموسيقى"}
             box.addView(label(title,14f,true))
-            val detail=when{
-                alertBody.isNotBlank()->alertBody
-                music.isNotBlank()->music
-                else->battery
-            }
+            val detail=when{alertBody.isNotBlank()->alertBody;music.isNotBlank()->music;else->battery}
             box.addView(label(detail,12f))
-            if(music.isNotBlank()){
-                box.addView(label("⏮       ▶ / Ⅱ       ⏭",14f,true))
-            }
+            if(music.isNotBlank())box.addView(label("⏮       ▶ / Ⅱ       ⏭",14f,true))
             box.setOnClickListener{expanded=false;render()}
         }else if(hasActivity){
             resize(340,62)
-            box.orientation=LinearLayout.HORIZONTAL
-            box.setPadding(dp(17),dp(8),dp(17),dp(8))
-            val dot=TextView(this).apply{
-                text="●";textSize=15f;setTextColor(Color.WHITE);setPadding(0,0,dp(9),0)
-            }
-            box.addView(dot)
+            box.orientation=LinearLayout.HORIZONTAL;box.setPadding(dp(17),dp(8),dp(17),dp(8))
+            box.addView(TextView(this).apply{text="●";textSize=15f;setTextColor(Color.WHITE);setPadding(0,0,dp(9),0)})
             val column=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL}
-            val title=when{
-                call.isNotBlank()->call
-                else->alertTitle
-            }
-            column.addView(label(title,13f,true))
-            val subtitle=when{
-                alertBody.isNotBlank()->alertBody
-                music.isNotBlank()->music
-                else->battery
-            }
-            column.addView(label(subtitle,11f))
+            column.addView(label(if(call.isNotBlank())call else alertTitle,13f,true))
+            column.addView(label(if(alertBody.isNotBlank())alertBody else if(music.isNotBlank())music else battery,11f))
             box.addView(column,LinearLayout.LayoutParams(0,dp(42),1f))
             box.setOnClickListener{expanded=true;render()}
         }else{
-            resize(126,36)
-            box.orientation=LinearLayout.HORIZONTAL
-            box.gravity=Gravity.CENTER
+            val prefs=getSharedPreferences("island",MODE_PRIVATE)
+            val w=dp(prefs.getInt("custom_width",126));val h=dp(prefs.getInt("custom_height",36))
+            resize(w/resources.displayMetrics.density.toInt().coerceAtLeast(1),h/resources.displayMetrics.density.toInt().coerceAtLeast(1))
+            box.orientation=LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER
             box.setPadding(dp(12),dp(6),dp(12),dp(6))
-            box.addView(label(if(charging) battery else "●",13f,true))
+            box.addView(label(if(charging)battery else "●",13f,true))
             box.setOnClickListener{expanded=false;render()}
         }
     }
-
     private fun media(action:String){
         try{
             val manager=getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -200,18 +213,16 @@ class IslandService : Service() {
             when(action){
                 "prev"->session.transportControls.skipToPrevious()
                 "next"->session.transportControls.skipToNext()
-                else->if(session.playbackState?.state==PlaybackState.STATE_PLAYING) session.transportControls.pause() else session.transportControls.play()
+                else->if(session.playbackState?.state==PlaybackState.STATE_PLAYING)session.transportControls.pause() else session.transportControls.play()
             }
-            music="♫ "+(session.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?: "الموسيقى")
+            music="♫ "+(session.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?:"الموسيقى")
         }catch(_:Exception){music="فعّل صلاحية الوصول للإشعارات"}
         render()
     }
-
     override fun onDestroy(){
         try{unregisterReceiver(receiver)}catch(_:Exception){}
         capsule?.let{try{wm.removeView(it)}catch(_:Exception){}}
-        capsule=null
-        super.onDestroy()
+        capsule=null;super.onDestroy()
     }
     override fun onBind(intent:Intent?):IBinder?=null
 }

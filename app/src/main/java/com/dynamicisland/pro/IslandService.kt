@@ -197,8 +197,8 @@ class IslandService : Service() {
             box.setOnClickListener{expanded=true;render()}
         }else{
             val prefs=getSharedPreferences("island",MODE_PRIVATE)
-            val w=dp(prefs.getInt("custom_width",126));val h=dp(prefs.getInt("custom_height",36))
-            resize(w/resources.displayMetrics.density.toInt().coerceAtLeast(1),h/resources.displayMetrics.density.toInt().coerceAtLeast(1))
+            val w=prefs.getInt("custom_width",126);val h=prefs.getInt("custom_height",36)
+            resize(w,h)
             box.orientation=LinearLayout.HORIZONTAL;box.gravity=Gravity.CENTER
             box.setPadding(dp(12),dp(6),dp(12),dp(6))
             box.addView(label(if(charging)battery else "●",13f,true))
